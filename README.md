@@ -4,7 +4,9 @@ One idea in, a 30 to 60 second narrated short out. A chat model writes the shot 
 
 Each step is its own command, and the shot list is a JSON file you edit between them. Every paid output is cached by its inputs, so changing one shot only pays for that shot.
 
-The sample film, "The Well Under the Dune", is in `samples/plan.json`: eight shots of a traveller and a small robot crossing a desert of empty megastructures, drawn as a clean-line European science fiction comic. Real output from it goes in `media/` after the first paid run (`npm run test-run`).
+The sample film, "The Well Under the Dune", is in `samples/plan.json`: eight shots of a traveller and a small robot crossing a desert of empty megastructures, drawn as a clean-line European science fiction comic. ![Shot 1 of the sample film](media/sample-shot1.gif)
+
+Real run: shot 1's still for $0.139 in 17.1 s, and one 3 s 480p mischief take for $0.015 in 14.4 s.
 
 ## Copy for AI
 
