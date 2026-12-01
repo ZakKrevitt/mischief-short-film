@@ -202,9 +202,14 @@ export async function estimatePreviews(film: Film, shots: number[], takes: numbe
   return shots.reduce((a, n) => a + takes * estimateCostUsd(film.plan.shots[n - 1]!.duration, resolution), 0);
 }
 
+/** Takes per shot. takePaths looks for take numbers 1 to MAX_TAKES, so no take beyond it is ever paid for. */
+export const MAX_TAKES = 12;
+
 export async function makePreviews(film: Film, opts: { shots?: number[]; takes?: number; resolution?: Resolution; retryFailed?: boolean } = {}) {
+  const takes = opts.takes ?? 2;
+  if (!Number.isInteger(takes) || takes < 1 || takes > MAX_TAKES) throw new Error(`--takes must be 1 to ${MAX_TAKES}.`);
   const shots = shotNumbers(film, opts.shots);
-  const specs = await specsFor(film, shots, opts.takes ?? 2, opts.resolution ?? "480p");
+  const specs = await specsFor(film, shots, takes, opts.resolution ?? "480p");
   film.log(`${specs.length} clips, about ${money(estimateClips(specs))} before cached ones.`);
   const results = await makeClips(film.store, specs, { log: film.log, retryFailed: opts.retryFailed });
   await writeStoryboard(film);
@@ -219,7 +224,7 @@ export async function takePaths(film: Film, n: number): Promise<{ take: number; 
   const shot = film.plan.shots[n - 1]!;
   const sha = await fileSha(still);
   for (const resolution of ["720p", "480p"] as const) { // a 720p take wins over the 480p take with the same number
-    for (let take = 1; take <= 12; take++) {
+    for (let take = 1; take <= MAX_TAKES; take++) {
       const key = hashOf({ model: "tbc/mischief-1", image: sha, prompt: shot.motion, duration: shot.duration, resolution, take });
       const mp4 = join(film.store.cacheDir, `${key}.mp4`);
       if (existsSync(mp4) && !out.some((o) => o.take === take)) out.push({ take, path: mp4 });
@@ -312,20 +317,29 @@ export interface CutPart {
   source: "take" | "final";
 }
 
-/** Where each shot comes from and how long it runs. Free: reads only what is on disk. */
-export async function timeline(film: Film): Promise<CutPart[]> {
-  // All lines voiced: use them. None voiced yet: cut silent. Some missing (a line was
-  // edited, or voice stopped partway): stop, rather than silently dropping every line.
+/**
+ * Each shot's narration (or null) and length, from what is on disk. Needs no takes.
+ * All lines voiced: use them. None voiced yet: silent lengths. Some missing (a line
+ * was edited, or voice stopped partway): stop, rather than silently dropping every line.
+ */
+export async function shotTiming(film: Film): Promise<{ voice: { path: string; seconds: number } | null; length: number }[]> {
   const voices = await makeVoice(film, { onlyCached: true }).catch(async (err) => {
     if (await anyVoiceCached(film)) throw err;
     return film.plan.shots.map(() => null);
   });
+  return film.plan.shots.map((shot, i) => {
+    const voice = voices[i] ?? null;
+    return { voice, length: shotLength(clipSeconds(shot.duration), voice?.seconds ?? null) };
+  });
+}
+
+/** Where each shot comes from and how long it runs. Free: reads only what is on disk. */
+export async function timeline(film: Film): Promise<CutPart[]> {
+  const timing = await shotTiming(film);
   const parts: CutPart[] = [];
   let t = 0;
   for (const n of shotNumbers(film)) {
-    const shot = film.plan.shots[n - 1]!;
-    const voice = voices[n - 1] ?? null;
-    const length = shotLength(clipSeconds(shot.duration), voice?.seconds ?? null);
+    const { voice, length } = timing[n - 1]!;
     const final = film.state.heroes.includes(n) ? await finalPath(film, n, length) : null;
     let clip = final;
     if (!clip) {
@@ -412,12 +426,15 @@ interface FinalRecord {
   wallTimeMs?: number;
   error?: string;
   billing?: "not_billed" | "may_be_billed";
+  /** True once the completed job's cost is in the ledger. */
+  costRecorded?: boolean;
 }
 
 export async function estimateFinals(film: Film): Promise<{ shot: number; seconds: number; usd: number | null }[]> {
-  const parts = await timeline(film).catch(() => null);
+  // From the narration, not the cut: a missing take must not shorten a paid final.
+  const timing = await shotTiming(film);
   return film.state.heroes.map((n) => {
-    const len = parts?.find((p) => p.shot === n)?.length ?? clipSeconds(film.plan.shots[n - 1]!.duration);
+    const len = timing[n - 1]!.length;
     const secs = finalSeconds(len);
     return { shot: n, seconds: secs, usd: estimateFinalCostUsd(config.finalModel, secs, "720p") };
   });
@@ -466,11 +483,16 @@ export async function makeFinals(film: Film, opts: { retryFailed?: boolean } = {
     }
     try {
       const done = await poll(job, client);
-      await writeAtomic(mp4, await download(done, client));
       const cost = typeof done.usage?.cost === "number" ? done.usage.cost : null;
+      // Billed once it completes: into the ledger before the download, once only.
+      if (!rec!.costRecorded) {
+        rec = { ...rec!, costUsd: cost, costRecorded: true, wallTimeMs: Date.now() - started };
+        await writeAtomic(recPath, JSON.stringify(rec, null, 2));
+        await film.store.record({ at: new Date().toISOString(), kind: "final", label: `shot ${n} final`, model: config.finalModel, costUsd: cost, estimatedCostUsd: est.usd, wallTimeMs: rec.wallTimeMs! });
+      }
+      await writeAtomic(mp4, await download(done, client));
       rec = { ...rec!, state: "completed", costUsd: cost, wallTimeMs: Date.now() - started };
       await writeAtomic(recPath, JSON.stringify(rec, null, 2));
-      await film.store.record({ at: new Date().toISOString(), kind: "final", label: `shot ${n} final`, model: config.finalModel, costUsd: cost, estimatedCostUsd: est.usd, wallTimeMs: rec.wallTimeMs! });
       film.log(`shot ${n} final: ${money(cost ?? est.usd)}${cost === null ? " (estimate)" : ""}, ${seconds(rec.wallTimeMs!)}`);
     } catch (err) {
       if (!resumableJob(err)) {

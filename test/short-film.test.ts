@@ -158,3 +158,14 @@ test("CLI: .env is loaded before the config is read", async () => {
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /\(sarah\)/);
 });
+
+test("a final's length comes from the narration even when a take is missing; takes are capped", async () => {
+  const f = await film.openFilm("e2e", quiet);
+  await assert.rejects(film.timeline(f), /Shot 1 has no take yet/);
+  f.state.heroes = [1];
+  const timing = await film.shotTiming(f);
+  assert.ok(timing[0]!.voice, "shot 1 is voiced");
+  const [est] = await film.estimateFinals(f);
+  assert.equal(est!.seconds, film.finalSeconds(timing[0]!.length));
+  await assert.rejects(film.makePreviews(f, { takes: 13 }), /--takes must be 1 to 12/);
+});
