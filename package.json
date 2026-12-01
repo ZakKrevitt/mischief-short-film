@@ -1,0 +1,33 @@
+{
+  "name": "mischief-short-film",
+  "version": "0.1.0",
+  "description": "One idea to a narrated, scored short film: a chat-model shot list, image-model stills, mischief previews, narration, a Lyria score, an ffmpeg cut, and Seedance on the hero shots",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "plan": "tsx src/app/cli.ts plan",
+    "stills": "tsx src/app/cli.ts stills",
+    "previews": "tsx src/app/cli.ts previews",
+    "star": "tsx src/app/cli.ts star",
+    "voice": "tsx src/app/cli.ts voice",
+    "score": "tsx src/app/cli.ts score",
+    "cut": "tsx src/app/cli.ts cut",
+    "hero": "tsx src/app/cli.ts hero",
+    "final": "tsx src/app/cli.ts final",
+    "status": "tsx src/app/cli.ts status",
+    "projects": "tsx src/app/cli.ts projects",
+    "models": "tsx scripts/models.ts",
+    "test-run": "tsx scripts/test-run.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check-keys": "bash scripts/check-keys.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
