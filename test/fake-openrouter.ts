@@ -34,6 +34,27 @@ export interface Fake {
   close(): Promise<void>;
 }
 
+/** Inserts a tEXt chunk before IEND, with a correct CRC, so strict decoders (ffmpeg 9) still read the PNG. */
+function withText(png: Buffer, text: string): Buffer {
+  const data = Buffer.concat([Buffer.from("Comment\0", "latin1"), Buffer.from(text.replace(/[^\x20-\x7e]/g, "?"), "latin1")]);
+  const type = Buffer.from("tEXt", "latin1");
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([type, data])));
+  const iend = png.length - 12;
+  return Buffer.concat([png.subarray(0, iend), len, type, data, crc, png.subarray(iend)]);
+}
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
 function ff(args: string[]) {
   const res = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], { encoding: "utf8" });
   if (res.status !== 0) throw new Error(res.stderr);
@@ -90,8 +111,8 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
 
     if (req.method === "POST" && path === "/api/v1/chat/completions") {
       if (body?.modalities?.includes("image")) {
-        // Trailing bytes after the PNG end keep it valid and make each prompt's image unique.
-        const png = Buffer.concat([still, Buffer.from(JSON.stringify(body.messages ?? ""))]);
+        // A tEXt chunk with the prompt makes each prompt's image unique and keeps the PNG valid.
+        const png = withText(still, JSON.stringify(body.messages ?? ""));
         return json(200, { id: "gen-img", choices: [{ message: { content: "", images: [{ type: "image_url", image_url: { url: `data:image/png;base64,${png.toString("base64")}` } }] } }], usage: { cost: 0.139 } });
       }
       if (body?.modalities?.includes("audio")) {
