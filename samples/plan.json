@@ -1,0 +1,56 @@
+{
+  "title": "The Well Under the Dune",
+  "idea": "A traveller and a small robot cross a desert of empty giant buildings to find the last working well.",
+  "style": "European ligne claire science fiction comic illustration: crisp, fine, even black ink linework with almost no hatching, flat colour, bleached cream and bone megastructures, coral and terracotta cloth, a clean cerulean sky, bright even desert daylight with flat shadows, dense mechanical detail on machines",
+  "music": "A sparse 30 second instrumental for a desert journey: a slow plucked oud figure over a soft analogue synth drone, light hand percussion entering halfway, warm and hopeful, no vocals",
+  "shots": [
+    {
+      "still": "A vast bleached desert under a cerulean sky. In the middle distance a lone traveller in a long coral cloak and a round brass breathing mask walks left to right beside a small knee-high robot with a rust-red dome, one round lens and three spindly legs. Behind them, a row of enormous cream-coloured abandoned towers half buried in sand.",
+      "motion": "The camera holds still; the traveller and the robot walk slowly to the right, the coral cloak flapping in the wind, a thin stream of sand blowing off the dune crest.",
+      "duration": 3,
+      "narration": "Nobody had lived in the towers for a hundred years."
+    },
+    {
+      "still": "Close on the small knee-high robot with a rust-red dome, one round lens and three spindly legs, standing on cracked sand and holding up a thin brass antenna. Bone-white tower walls fill the background.",
+      "motion": "The robot's round lens turns slowly toward the camera and the antenna sways; tiny grains of sand drift past.",
+      "duration": 3,
+      "narration": "But the little robot still heard water."
+    },
+    {
+      "still": "The lone traveller in a long coral cloak and a round brass breathing mask climbs a huge cream stone staircase rising out of a dune, the small rust-red domed robot hopping up the steps behind. Clean cerulean sky.",
+      "motion": "Slow tilt up as the traveller climbs two steps; the cloak lifts in the wind and the robot hops up a step.",
+      "duration": 5,
+      "narration": "They followed the signal up the old stairs, one hot step at a time."
+    },
+    {
+      "still": "Inside a vast empty hall of a cream megastructure, shafts of bright daylight falling through round holes in the ceiling onto sand drifts. The lone traveller in a coral cloak and the small rust-red domed robot stand small in the middle of the floor.",
+      "motion": "A slow push in toward the two figures; dust drifts through the light shafts.",
+      "duration": 5,
+      "narration": "Inside, the halls were quiet and cool, and full of light."
+    },
+    {
+      "still": "A wall of old brass pipes and valves with dense mechanical detail, half covered by sand. The small rust-red domed robot presses its round lens against one pipe.",
+      "motion": "The robot leans closer to the pipe and its lens glows softly; a little sand trickles from a joint.",
+      "duration": 3,
+      "narration": "The pipes were dry. Almost."
+    },
+    {
+      "still": "The traveller in a long coral cloak kneels and turns a large brass wheel valve with both hands, the small rust-red domed robot watching from beside a stone basin. Cream walls, flat shadows.",
+      "motion": "The traveller turns the wheel a quarter turn with effort; the robot bounces once on its three legs.",
+      "duration": 5,
+      "narration": "Together they turned a wheel that had not moved in a lifetime."
+    },
+    {
+      "still": "A wide stone basin in the hall beginning to fill with clear blue water from a brass spout, light from the ceiling holes glittering on the surface. The traveller in a coral cloak and the small rust-red domed robot stand at the edge.",
+      "motion": "Water pours steadily from the spout and ripples spread across the basin; the light on the surface shimmers.",
+      "duration": 5,
+      "narration": "And somewhere deep under the dune, the old well woke up."
+    },
+    {
+      "still": "Evening over the desert, the sky deep cerulean turning coral at the horizon. The traveller in a coral cloak sits on the top step of the cream megastructure beside the small rust-red domed robot, a canteen between them, the endless dunes below.",
+      "motion": "The camera holds still; the cloak stirs in a light breeze and a few stars begin to appear in the sky.",
+      "duration": 5,
+      "narration": "Tomorrow, they would tell the others where the water was."
+    }
+  ]
+}
