@@ -92,7 +92,6 @@ export async function clipKey(spec: ClipSpec) {
 
 export const estimateClips = (specs: ClipSpec[]) => specs.reduce((a, s) => a + estimateCostUsd(s.duration, s.resolution), 0);
 
-/** Makes (or resumes, or reuses) every clip. Results keep the order of specs. */
 /**
  * A finished job whose output is gone (about 24 h after completion). Resuming it can never
  * work, so it becomes a failed, possibly billed clip: --retry-failed pays for a new one.
@@ -101,6 +100,7 @@ export function downloadExpired(err: unknown): boolean {
   return err instanceof MischiefError && err.phase === "download" && err.status === 410;
 }
 
+/** Makes (or resumes, or reuses) every clip. Results keep the order of specs. */
 export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptions = {}): Promise<ClipResult[]> {
   const log = opts.log ?? console.log;
   const guard = createBatchGuard();

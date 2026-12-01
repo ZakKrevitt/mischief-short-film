@@ -26,6 +26,8 @@ export interface FakeOptions {
   speechSecondsPerChar?: number;
   /** Answer speech with a 200 JSON error carrying this message. */
   speechError?: string;
+  /** Answer speech with these raw bytes, no audio content type. */
+  speechBody?: Buffer;
 }
 
 export interface Fake {
@@ -139,6 +141,10 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
     }
     if (req.method === "POST" && path === "/api/v1/audio/speech") {
       if (opts.speechError) return json(200, { error: { message: opts.speechError } });
+      if (opts.speechBody) {
+        res.writeHead(200, { "Content-Type": "application/octet-stream" });
+        return res.end(opts.speechBody);
+      }
       const bytes = speechFor(String(body?.input ?? "").length);
       res.writeHead(200, { "Content-Type": "audio/mpeg", "X-Generation-Id": "gen-tts-1" });
       return res.end(bytes);

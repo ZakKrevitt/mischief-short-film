@@ -54,6 +54,18 @@ test("speech returns MP3 and reads the cost from /generation", async () => {
   assert.deepEqual([body.model, body.voice, body.response_format], ["elevenlabs/eleven-v4-turbo", "george", "mp3"]);
 });
 
+test("speech: headerless PCM that happens to start with \"{\" is still audio", async () => {
+  const pcm = Buffer.alloc(4800, 0);
+  pcm[0] = 0x7b;
+  const odd = await startFake({ speechBody: pcm });
+  try {
+    const out = await speech({ model: "m", input: "Hi." }, { baseUrl: odd.url, apiKey: "test-key" });
+    assert.equal(out.value.ext, "wav", "wrapped as WAV, not refused");
+  } finally {
+    await odd.close();
+  }
+});
+
 test("speech: a 200 with a JSON error is a failure, never cached as audio", async () => {
   const bad = await startFake({ speechError: "provider speech failed" });
   try {
