@@ -184,6 +184,33 @@ test("makeClips: a 401 stops the batch; a 5xx is not resubmitted without retryFa
   assert.equal(t.usd, 0.03, "the 502 may have been billed, so its estimate counts");
 });
 
+test("makeClips: two identical specs make one job, not two charges", async () => {
+  const store = new Store(join(dir, "dedupe"), quiet);
+  const img = await startFrame("dedupe");
+  const spec: ClipSpec = { image: img, prompt: "the same move", duration: 3, resolution: "480p", take: 1, label: "a" };
+  const before = fake.calls("/api/v1/videos");
+  const out = await makeClips(store, [spec, { ...spec, label: "b" }], { log: quiet });
+  assert.equal(fake.calls("/api/v1/videos") - before, 1);
+  assert.deepEqual(out.map((r) => [r.spec.label, r.state]), [["a", "completed"], ["b", "completed"]]);
+  assert.equal(out[0]!.path, out[1]!.path);
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.015);
+});
+
+test("makeClips: a completed job is in the ledger even when its download fails, and only once", async () => {
+  const store = new Store(join(dir, "dlfail"), quiet);
+  const img = await startFrame("dlfail");
+  const spec: ClipSpec = { image: img, prompt: "download trouble", duration: 3, resolution: "480p", take: 1, label: "d" };
+  fake.failNext("/api/v1/videos/*/content", 404);
+  const [first] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(first!.state, "submitted", "a failed download keeps the job to resume");
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.015, "billed once the job completed");
+  if (first!.state === "submitted") {
+    const [again] = await makeClips(store, [spec], { log: quiet });
+    assert.equal(again!.state, "completed");
+    assert.equal((await ledgerTotals(store.ledger)).usd, 0.015, "the resumed download is not counted again");
+  }
+});
+
 test("captions: words, text fallback and SRT", () => {
   const cues = fromWords([
     { word: "One", start: 0, end: 0.3 },
@@ -197,6 +224,8 @@ test("captions: words, text fallback and SRT", () => {
   assert.ok(Math.abs(spread.at(-1)!.end - 10) < 1e-9);
   assert.match(toSrt(spread), /^1\n00:00:00,000 --> 00:00:0\d,\d{3}\nA short one\.\n/);
   assert.equal(cuesFor({ text: "Hi. There." }, 4).length, 2);
+  const mixed = cuesFor({ text: "", words: [{ word: "Timed.", start: 1, end: 1.5 }], segments: [{ start: 0, end: 2, text: "Timed." }, { start: 60, end: 62, text: "No word times here." }] }, 120);
+  assert.deepEqual(mixed.map((c) => c.text), ["Timed.", "No word times here."], "a segment without words keeps its captions");
   assert.ok(splitSentences("a, ".repeat(20) + "end.").length > 1);
 });
 

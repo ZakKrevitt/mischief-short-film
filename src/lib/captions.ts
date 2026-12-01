@@ -74,7 +74,13 @@ export function splitSentences(text: string): string[] {
 
 /** Picks the best timing the transcript has: words, then segments, then the text spread over `duration`. */
 export function cuesFor(t: { text: string; words?: Word[]; segments?: Segment[] }, duration: number, offset = 0): Cue[] {
-  if (t.words && t.words.length > 0) return fromWords(t.words, offset);
+  if (t.words && t.words.length > 0) {
+    // Words where there are words; a segment with no words inside it (a chunk that
+    // came back without word times) still gets its captions from the segment.
+    const words = t.words;
+    const bare = (t.segments ?? []).filter((s) => !words.some((w) => w.start < s.end && w.end > s.start));
+    return [...fromWords(words, offset), ...fromSegments(bare, offset)].sort((a, b) => a.start - b.start);
+  }
   if (t.segments && t.segments.length > 0) return fromSegments(t.segments, offset);
   return fromText(t.text, duration, offset);
 }

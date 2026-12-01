@@ -4,7 +4,7 @@
  * again only pays for what changed.
  */
 
-import { existsSync } from "node:fs";
+import "./env.ts";
 import { parseArgs } from "node:util";
 import type { Resolution } from "../mischief.ts";
 import { ledgerTotals, money, seconds } from "../lib/store.ts";
@@ -16,7 +16,6 @@ import {
 import { estimateUsd } from "../lib/prices.ts";
 import { config } from "./config.ts";
 
-if (existsSync(".env")) process.loadEnvFile(".env");
 
 const [command, ...rest] = process.argv.slice(2);
 const { values, positionals } = parseArgs({
@@ -147,7 +146,7 @@ async function main() {
       return;
     }
     case "projects": {
-      for (const name of await listProjects()) {
+      for (const name of await listProjects("plan.json")) {
         const film = await openFilm(name, () => {});
         const t = await ledgerTotals(film.store.ledger);
         console.log(`${name}: "${film.plan.title}", ${film.plan.shots.length} shots, ${money(t.usd)} spent`);

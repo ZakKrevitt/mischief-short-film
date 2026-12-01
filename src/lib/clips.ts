@@ -63,6 +63,8 @@ export interface ClipRecord {
   wallTimeMs?: number;
   error?: string;
   billing?: "not_billed" | "may_be_billed";
+  /** True once the completed job's cost is in the ledger, so a resumed download does not count it twice. */
+  costRecorded?: boolean;
   at: string;
 }
 
@@ -96,8 +98,19 @@ export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptio
   const client: ClientOptions = { baseUrl: process.env.OPENROUTER_BASE_URL, pollIntervalMs: Number(process.env.MISCHIEF_POLL_MS ?? 5000), ...opts.client };
   await mkdir(store.cacheDir, { recursive: true });
 
+  // Two specs with the same inputs are one clip: the second waits for the first
+  // instead of submitting (and paying for) the same job again.
+  const inflight = new Map<string, Promise<ClipResult>>();
   const settled = await mapWithConcurrency(specs, opts.concurrency ?? 3, async (spec): Promise<ClipResult> => {
     const key = await clipKey(spec);
+    const running = inflight.get(key);
+    if (running) return { ...(await running), spec, cached: true };
+    const p = one(spec, key);
+    inflight.set(key, p);
+    return p;
+  });
+
+  async function one(spec: ClipSpec, key: string): Promise<ClipResult> {
     const recPath = join(store.cacheDir, `${key}.clip.json`);
     const save = (r: ClipRecord) => writeAtomic(recPath, JSON.stringify(r, null, 2));
     let rec: ClipRecord | null = existsSync(recPath) ? JSON.parse(await readFile(recPath, "utf8")) : null;
@@ -138,13 +151,19 @@ export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptio
 
     try {
       const done = await poll(job, client);
+      const cost = typeof done.usage?.cost === "number" ? done.usage.cost : null;
+      // The job is billed once it completes, so it goes in the ledger now, before the
+      // download: a download that fails (or expires) still shows in the totals. Once only.
+      if (!rec!.costRecorded) {
+        rec = { ...rec!, costUsd: cost, costRecorded: true, wallTimeMs: Date.now() - started };
+        await save(rec);
+        await store.record({ at: new Date().toISOString(), kind: "clip", label: spec.label, model: MISCHIEF_MODEL, costUsd: cost, estimatedCostUsd: rec.estimatedCostUsd, wallTimeMs: rec.wallTimeMs! });
+      }
       const bytes = await download(done, client);
       const file = `${key}.mp4`;
       await writeAtomic(join(store.cacheDir, file), bytes);
-      const cost = typeof done.usage?.cost === "number" ? done.usage.cost : null;
       rec = { ...rec!, state: "completed", file, costUsd: cost, wallTimeMs: Date.now() - started, at: new Date().toISOString() };
       await save(rec);
-      await store.record({ at: rec.at, kind: "clip", label: spec.label, model: MISCHIEF_MODEL, costUsd: cost, estimatedCostUsd: rec.estimatedCostUsd, wallTimeMs: rec.wallTimeMs! });
       log(`${spec.label}: ${money(cost ?? rec.estimatedCostUsd)}${cost === null ? " (estimate)" : ""}, ${seconds(rec.wallTimeMs!)}`);
       return { spec, state: "completed", path: join(store.cacheDir, file), record: rec };
     } catch (err) {
@@ -154,11 +173,11 @@ export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptio
       }
       rec = { ...rec!, state: "failed", error: errText(err), billing: billingOutcome(err), at: new Date().toISOString() };
       await save(rec);
-      await store.record({ at: rec.at, kind: "clip", label: spec.label, model: MISCHIEF_MODEL, costUsd: null, estimatedCostUsd: rec.estimatedCostUsd, wallTimeMs: Date.now() - started, billing: rec.billing, error: rec.error });
+      if (!rec.costRecorded) await store.record({ at: rec.at, kind: "clip", label: spec.label, model: MISCHIEF_MODEL, costUsd: null, estimatedCostUsd: rec.estimatedCostUsd, wallTimeMs: Date.now() - started, billing: rec.billing, error: rec.error });
       log(`${spec.label}: ${rec.error}`);
       return { spec, state: "failed", record: rec, error: rec.error };
     }
-  });
+  }
 
   return settled.map((s, i) => (s.status === "fulfilled" ? s.value : { spec: specs[i]!, state: "failed", error: errText(s.reason) }));
 }

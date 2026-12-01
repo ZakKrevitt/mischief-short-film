@@ -103,8 +103,10 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
       res.end(JSON.stringify(obj));
     };
     if (req.headers.authorization !== "Bearer test-key") return json(401, { error: { message: "No auth credentials found" } });
-    const queued = failures.get(path);
-    if (req.method === "POST" && queued && queued.length > 0) {
+    // failNext("/api/v1/videos/*/content", 404) fails the next download of any job.
+    const wild = path.replace(/^\/api\/v1\/videos\/[^/]+\/content$/, "/api/v1/videos/*/content");
+    const queued = failures.get(path) ?? (wild !== path ? failures.get(wild) : undefined);
+    if ((req.method === "POST" || wild !== path) && queued && queued.length > 0) {
       const status = queued.shift()!;
       return json(status, { error: { message: `injected ${status}` } });
     }

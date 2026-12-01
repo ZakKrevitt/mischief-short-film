@@ -9,14 +9,13 @@
  * The full film is the same commands on the same project: npm run stills -- sample, and so on.
  */
 
-import { existsSync } from "node:fs";
+import "../src/app/env.ts";
 import { appendFile, copyFile, mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { ledgerTotals, money, seconds } from "../src/lib/store.ts";
 import { ffmpeg, makeGif, requireFfmpeg } from "../src/lib/ffmpeg.ts";
 import { importPlan, makePreviews, makeStills } from "../src/app/film.ts";
 
-if (existsSync(".env")) process.loadEnvFile(".env");
 const { values } = parseArgs({ options: { shot: { type: "string", default: "1" }, name: { type: "string", default: "sample" } } });
 const shot = Number(values.shot);
 const started = Date.now();

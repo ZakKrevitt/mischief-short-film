@@ -120,6 +120,21 @@ test("editing one shot only re-pays for that shot; --again makes a new still ver
   await assert.rejects(film.timeline(f2), /Shot 1 has no take yet/);
 });
 
+test("a narration line edited after voicing stops the cut instead of dropping every line", async () => {
+  const f = await film.openFilm("e2e", quiet);
+  const planFile = join(f.dir, "plan.json");
+  const original = await readFile(planFile, "utf8");
+  const p = JSON.parse(original);
+  const n = p.shots.findIndex((s: any) => s.narration.trim()) + 1;
+  p.shots[n - 1].narration += " And then the wind changed.";
+  await writeFile(planFile, JSON.stringify(p));
+  try {
+    await assert.rejects(film.timeline(await film.openFilm("e2e", quiet)), new RegExp(`Shot ${n} has no narration for its current line`));
+  } finally {
+    await writeFile(planFile, original);
+  }
+});
+
 test("CLI: --dry-run prints the estimate and spends nothing", () => {
   const before = fake.requests.length;
   const res = spawnSync(process.execPath, ["--import", "tsx", "src/app/cli.ts", "previews", "e2e", "--takes", "3", "--dry-run"], { encoding: "utf8", env: process.env });
@@ -129,4 +144,17 @@ test("CLI: --dry-run prints the estimate and spends nothing", () => {
   const bad = spawnSync(process.execPath, ["--import", "tsx", "src/app/cli.ts", "previews", "nope"], { encoding: "utf8", env: process.env });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /No film called nope/);
+});
+
+test("CLI: .env is loaded before the config is read", async () => {
+  const { mkdtemp: mk, writeFile: wf } = await import("node:fs/promises");
+  const cwd = await mk(join(tmpdir(), "env-check-"));
+  await wf(join(cwd, ".env"), `MISCHIEF_VOICE=sarah\nMISCHIEF_RUNS_DIR=${runs}\n`);
+  const env = { ...process.env };
+  delete env.MISCHIEF_VOICE;
+  delete env.MISCHIEF_RUNS_DIR;
+  const tsx = join(process.cwd(), "node_modules", "tsx", "dist", "esm", "index.mjs");
+  const res = spawnSync(process.execPath, ["--import", tsx, join(process.cwd(), "src/app/cli.ts"), "voice", "e2e", "--dry-run"], { encoding: "utf8", env, cwd });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /\(sarah\)/);
 });

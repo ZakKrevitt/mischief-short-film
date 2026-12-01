@@ -128,8 +128,10 @@ export function shotNumbers(film: Film, only?: number[]): number[] {
   return only;
 }
 
-export function estimateStills(film: Film, shots: number[]) {
-  return (estimateUsd(config.imageModel, { images: 1 }) ?? 0) * shots.length;
+/** null when the image model has no price on file: shown as "cost unknown", never $0. */
+export function estimateStills(film: Film, shots: number[]): number | null {
+  const each = estimateUsd(config.imageModel, { images: 1 });
+  return each === null ? null : each * shots.length;
 }
 
 export async function makeStills(film: Film, opts: { shots?: number[]; again?: boolean } = {}): Promise<string[]> {
@@ -216,7 +218,7 @@ export async function takePaths(film: Film, n: number): Promise<{ take: number; 
   if (!still) return out;
   const shot = film.plan.shots[n - 1]!;
   const sha = await fileSha(still);
-  for (const resolution of ["480p", "720p"] as const) {
+  for (const resolution of ["720p", "480p"] as const) { // a 720p take wins over the 480p take with the same number
     for (let take = 1; take <= 12; take++) {
       const key = hashOf({ model: "tbc/mischief-1", image: sha, prompt: shot.motion, duration: shot.duration, resolution, take });
       const mp4 = join(film.store.cacheDir, `${key}.mp4`);
@@ -273,6 +275,11 @@ export async function makeVoice(film: Film, opts: { onlyCached?: boolean } = {})
   return out;
 }
 
+async function anyVoiceCached(film: Film): Promise<boolean> {
+  for (const shot of film.plan.shots) if (shot.narration.trim() && (await film.store.entry(voiceInputs(shot.narration.trim())))) return true;
+  return false;
+}
+
 // 5. Score
 
 export async function makeScore(film: Film, opts: { track?: string } = {}): Promise<string> {
@@ -307,7 +314,12 @@ export interface CutPart {
 
 /** Where each shot comes from and how long it runs. Free: reads only what is on disk. */
 export async function timeline(film: Film): Promise<CutPart[]> {
-  const voices = await makeVoice(film, { onlyCached: true }).catch(() => film.plan.shots.map(() => null));
+  // All lines voiced: use them. None voiced yet: cut silent. Some missing (a line was
+  // edited, or voice stopped partway): stop, rather than silently dropping every line.
+  const voices = await makeVoice(film, { onlyCached: true }).catch(async (err) => {
+    if (await anyVoiceCached(film)) throw err;
+    return film.plan.shots.map(() => null);
+  });
   const parts: CutPart[] = [];
   let t = 0;
   for (const n of shotNumbers(film)) {

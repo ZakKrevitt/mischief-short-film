@@ -40,8 +40,9 @@ export async function saveProject<T extends { name: string }>(p: T): Promise<voi
   await writeAtomic(join(projectDir(p.name), "project.json"), JSON.stringify(p, null, 2) + "\n");
 }
 
-export async function listProjects(): Promise<string[]> {
+/** Project folders in runs/ that hold `marker` (the file the kit opens a project by). */
+export async function listProjects(marker = "project.json"): Promise<string[]> {
   if (!existsSync(RUNS_DIR)) return [];
   const dirs = await readdir(RUNS_DIR, { withFileTypes: true });
-  return dirs.filter((d) => d.isDirectory() && existsSync(join(RUNS_DIR, d.name, "project.json"))).map((d) => d.name).sort();
+  return dirs.filter((d) => d.isDirectory() && existsSync(join(RUNS_DIR, d.name, marker))).map((d) => d.name).sort();
 }
