@@ -3,7 +3,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake, useFake, type Fake } from "./fake-openrouter.ts";
@@ -52,6 +52,15 @@ test("speech returns MP3 and reads the cost from /generation", async () => {
   assert.equal(out.estimatedCostUsd, estimateUsd("elevenlabs/eleven-v4-turbo", { characters: 12 }));
   const body = fake.requests.find((r) => r.path === "/api/v1/audio/speech")!.body;
   assert.deepEqual([body.model, body.voice, body.response_format], ["elevenlabs/eleven-v4-turbo", "george", "mp3"]);
+});
+
+test("speech: a 200 with a JSON error is a failure, never cached as audio", async () => {
+  const bad = await startFake({ speechError: "provider speech failed" });
+  try {
+    await assert.rejects(speech({ model: "m", input: "Hi." }, { baseUrl: bad.url, apiKey: "test-key" }), /Speech failed: provider speech failed/);
+  } finally {
+    await bad.close();
+  }
 });
 
 test("transcribe sends base64 input_audio and verbose_json, and keeps word timestamps", async () => {
@@ -218,6 +227,38 @@ test("makeClips: a completed job is in the ledger even when its download fails, 
     assert.equal(again!.state, "completed");
     assert.equal((await ledgerTotals(store.ledger)).usd, 0.015, "the resumed download is not counted again");
   }
+});
+
+test("makeClips: an expired download is not resumed forever; --retry-failed pays for a new clip", async () => {
+  const store = new Store(join(dir, "expired"), quiet);
+  const img = await startFrame("expired");
+  const spec: ClipSpec = { image: img, prompt: "gone by morning", duration: 3, resolution: "480p", take: 1, label: "x" };
+  fake.expireNext();
+  const before = fake.calls("/api/v1/videos");
+  const [first] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(first!.state, "failed");
+  assert.match(first!.error!, /expired/);
+  const [held] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(held!.state, "skipped", "no new charge without --retry-failed");
+  const [again] = await makeClips(store, [spec], { log: quiet, retryFailed: true });
+  assert.equal(again!.state, "completed");
+  assert.equal(fake.calls("/api/v1/videos") - before, 2);
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.03, "both jobs were billed, each counted once");
+});
+
+test("makeClips: a completed clip whose file is gone is fetched again from its job, not paid twice", async () => {
+  const store = new Store(join(dir, "lostfile"), quiet);
+  const img = await startFrame("lostfile");
+  const spec: ClipSpec = { image: img, prompt: "misplaced", duration: 3, resolution: "480p", take: 1, label: "l" };
+  const [first] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(first!.state, "completed");
+  await rm(first!.path!);
+  const before = fake.calls("/api/v1/videos");
+  const [again] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(again!.state, "completed");
+  assert.ok(existsSync(again!.path!));
+  assert.equal(fake.calls("/api/v1/videos") - before, 0, "no new submit");
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.015);
 });
 
 test("captions: words, text fallback and SRT", () => {

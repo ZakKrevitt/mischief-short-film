@@ -24,6 +24,8 @@ export interface FakeOptions {
   transcribe?: (body: any) => unknown;
   /** Seconds of speech per character of TTS input. */
   speechSecondsPerChar?: number;
+  /** Answer speech with a 200 JSON error carrying this message. */
+  speechError?: string;
 }
 
 export interface Fake {
@@ -31,6 +33,8 @@ export interface Fake {
   calls(path: string): number;
   requests: { method: string; path: string; body: any }[];
   failNext(path: string, status: number): void;
+  /** The next completed job reports an expires_at in the past, so its download is gone. */
+  expireNext(): void;
   close(): Promise<void>;
 }
 
@@ -81,6 +85,7 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
 
   const counts = new Map<string, number>();
   const failures = new Map<string, number[]>();
+  let expireNext = 0;
   const requests: Fake["requests"] = [];
   const jobs = new Map<string, number>();
   const jobModels = new Map<string, string>();
@@ -133,6 +138,7 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
       return json(200, { id: "gen-chat", choices: [{ message: { content: "```json\n" + JSON.stringify(answer) + "\n```" } }], usage: { cost: 0.002 } });
     }
     if (req.method === "POST" && path === "/api/v1/audio/speech") {
+      if (opts.speechError) return json(200, { error: { message: opts.speechError } });
       const bytes = speechFor(String(body?.input ?? "").length);
       res.writeHead(200, { "Content-Type": "audio/mpeg", "X-Generation-Id": "gen-tts-1" });
       return res.end(bytes);
@@ -163,7 +169,8 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
       jobs.set(id, polls);
       const model = jobModels.get(id);
       if (polls < 2) return json(200, { id, polling_url: `${fake.url}${path}`, status: "in_progress" });
-      return json(200, { id, polling_url: `${fake.url}${path}`, status: "completed", unsigned_urls: [`${fake.url}/api/v1/videos/${id}/content?index=0`], usage: { cost: model === "tbc/mischief-1" ? 0.015 : 0.76 } });
+      const expired = expireNext > 0 ? (expireNext--, { expires_at: Math.floor(Date.now() / 1000) - 60 }) : {};
+      return json(200, { id, polling_url: `${fake.url}${path}`, status: "completed", ...expired, unsigned_urls: [`${fake.url}/api/v1/videos/${id}/content?index=0`], usage: { cost: model === "tbc/mischief-1" ? 0.015 : 0.76 } });
     }
     json(404, { error: { message: `fake has no ${req.method} ${path}` } });
   });
@@ -176,6 +183,7 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
     calls: (p) => counts.get(p) ?? 0,
     requests,
     failNext: (p, status) => failures.set(p, [...(failures.get(p) ?? []), status]),
+    expireNext: () => void expireNext++,
     close: () => new Promise((r) => server.close(() => r())),
   };
   return fake;
