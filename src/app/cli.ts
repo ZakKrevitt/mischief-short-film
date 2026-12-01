@@ -90,9 +90,9 @@ async function main() {
       console.log(`Previews: ${takes} take(s) of ${shots.length} shot(s) at ${resolution}, about ${money(await estimatePreviews(film, shots, takes, resolution))} before cached ones.`);
       if (values["dry-run"]) return;
       const results = await makePreviews(film, { shots: shotList(), takes, resolution, retryFailed: values["retry-failed"] });
-      const failed = results.filter((r) => r.state === "failed");
-      if (failed.length) {
-        console.log(`${failed.length} of ${results.length} previews failed (see above). Finished ones are kept; run npm run previews -- ${film.name} again to finish the rest.`);
+      const unfinished = results.filter((r) => r.state !== "completed");
+      if (unfinished.length) {
+        console.log(`${unfinished.length} of ${results.length} previews not made (see above). Finished ones are kept; run npm run previews -- ${film.name} again to finish the rest.`);
         process.exitCode = 1;
         return;
       }

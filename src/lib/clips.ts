@@ -27,6 +27,7 @@ import {
   poll,
   resumableJob,
   submit,
+  MischiefError,
   MISCHIEF_MODEL,
   type ClientOptions,
   type Duration,
@@ -92,6 +93,14 @@ export async function clipKey(spec: ClipSpec) {
 export const estimateClips = (specs: ClipSpec[]) => specs.reduce((a, s) => a + estimateCostUsd(s.duration, s.resolution), 0);
 
 /** Makes (or resumes, or reuses) every clip. Results keep the order of specs. */
+/**
+ * A finished job whose output is gone (about 24 h after completion). Resuming it can never
+ * work, so it becomes a failed, possibly billed clip: --retry-failed pays for a new one.
+ */
+export function downloadExpired(err: unknown): boolean {
+  return err instanceof MischiefError && err.phase === "download" && err.status === 410;
+}
+
 export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptions = {}): Promise<ClipResult[]> {
   const log = opts.log ?? console.log;
   const guard = createBatchGuard();
@@ -167,7 +176,7 @@ export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptio
       log(`${spec.label}: ${money(cost ?? rec.estimatedCostUsd)}${cost === null ? " (estimate)" : ""}, ${seconds(rec.wallTimeMs!)}`);
       return { spec, state: "completed", path: join(store.cacheDir, file), record: rec };
     } catch (err) {
-      if (resumableJob(err)) {
+      if (resumableJob(err) && !downloadExpired(err)) {
         log(`${spec.label}: ${errText(err)} The job id is saved: run the same command again to resume it for free.`);
         return { spec, state: "submitted", record: rec!, error: errText(err) };
       }

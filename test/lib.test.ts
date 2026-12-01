@@ -229,6 +229,23 @@ test("makeClips: a completed job is in the ledger even when its download fails, 
   }
 });
 
+test("makeClips: an expired download is not resumed forever; --retry-failed pays for a new clip", async () => {
+  const store = new Store(join(dir, "expired"), quiet);
+  const img = await startFrame("expired");
+  const spec: ClipSpec = { image: img, prompt: "gone by morning", duration: 3, resolution: "480p", take: 1, label: "x" };
+  fake.expireNext();
+  const before = fake.calls("/api/v1/videos");
+  const [first] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(first!.state, "failed");
+  assert.match(first!.error!, /expired/);
+  const [held] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(held!.state, "skipped", "no new charge without --retry-failed");
+  const [again] = await makeClips(store, [spec], { log: quiet, retryFailed: true });
+  assert.equal(again!.state, "completed");
+  assert.equal(fake.calls("/api/v1/videos") - before, 2);
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.03, "both jobs were billed, each counted once");
+});
+
 test("captions: words, text fallback and SRT", () => {
   const cues = fromWords([
     { word: "One", start: 0, end: 0.3 },
