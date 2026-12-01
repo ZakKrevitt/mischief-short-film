@@ -63,6 +63,15 @@ test("transcribe sends base64 input_audio and verbose_json, and keeps word times
   assert.deepEqual(body.timestamp_granularities, ["segment", "word"]);
 });
 
+test("transcribe: a 200 with an error is a failure, not an empty transcript", async () => {
+  const bad = await startFake({ transcribe: () => ({ error: { message: "provider transcription failed" } }) });
+  try {
+    await assert.rejects(transcribe({ model: "m", audio: new Uint8Array([1, 2, 3]), format: "mp3" }, { baseUrl: bad.url, apiKey: "test-key" }), /Transcription failed: provider transcription failed/);
+  } finally {
+    await bad.close();
+  }
+});
+
 test("toTranscript tolerates missing timestamps", () => {
   const t = toTranscript({ text: " hi ", segments: [{ text: "hi" }], words: [{ text: "hi", start: 0, end: 1 }] });
   assert.equal(t.text, "hi");

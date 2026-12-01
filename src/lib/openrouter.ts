@@ -282,6 +282,8 @@ export async function transcribe(
     ...(req.language ? { language: req.language } : {}),
   });
   const payload = (await res.json()) as any;
+  // A 200 that carries an error is a failed call, not an empty transcript: never cache it.
+  if (payload?.error) throw new MischiefError(`Transcription failed: ${payload.error.message ?? JSON.stringify(payload.error)}`, undefined, undefined, undefined, "download");
   return {
     value: toTranscript(payload),
     model: req.model,
