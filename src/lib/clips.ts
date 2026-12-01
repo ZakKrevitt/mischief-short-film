@@ -135,7 +135,9 @@ export async function makeClips(store: Store, specs: ClipSpec[], opts: ClipOptio
 
     const started = Date.now();
     let job: VideoJob;
-    if (rec?.state === "submitted" && rec.jobId) {
+    // A completed job whose file is gone is fetched again from the same job (no new charge)
+    // while its download lasts; an expired one becomes a failed, possibly billed clip.
+    if ((rec?.state === "submitted" || rec?.state === "completed") && rec.jobId) {
       log(`${spec.label}: resuming job ${rec.jobId} (no new charge)`);
       job = { id: rec.jobId, polling_url: rec.pollingUrl ?? `/api/v1/videos/${rec.jobId}`, status: "pending" };
     } else {

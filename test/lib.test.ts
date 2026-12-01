@@ -3,7 +3,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFake, useFake, type Fake } from "./fake-openrouter.ts";
@@ -244,6 +244,21 @@ test("makeClips: an expired download is not resumed forever; --retry-failed pays
   assert.equal(again!.state, "completed");
   assert.equal(fake.calls("/api/v1/videos") - before, 2);
   assert.equal((await ledgerTotals(store.ledger)).usd, 0.03, "both jobs were billed, each counted once");
+});
+
+test("makeClips: a completed clip whose file is gone is fetched again from its job, not paid twice", async () => {
+  const store = new Store(join(dir, "lostfile"), quiet);
+  const img = await startFrame("lostfile");
+  const spec: ClipSpec = { image: img, prompt: "misplaced", duration: 3, resolution: "480p", take: 1, label: "l" };
+  const [first] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(first!.state, "completed");
+  await rm(first!.path!);
+  const before = fake.calls("/api/v1/videos");
+  const [again] = await makeClips(store, [spec], { log: quiet });
+  assert.equal(again!.state, "completed");
+  assert.ok(existsSync(again!.path!));
+  assert.equal(fake.calls("/api/v1/videos") - before, 0, "no new submit");
+  assert.equal((await ledgerTotals(store.ledger)).usd, 0.015);
 });
 
 test("captions: words, text fallback and SRT", () => {
