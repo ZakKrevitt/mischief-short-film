@@ -209,6 +209,16 @@ export async function speech(
     ...(req.speed === undefined ? {} : { speed: req.speed }),
   });
   const raw = new Uint8Array(await res.arrayBuffer());
+  // A 200 with a JSON body is an error, not audio: headerless PCM would otherwise
+  // swallow it and the error bytes would be cached as sound.
+  if ((res.headers.get("content-type") ?? "").includes("json") || raw[0] === 0x7b) {
+    let message = new TextDecoder().decode(raw.subarray(0, 500));
+    try {
+      const body = JSON.parse(new TextDecoder().decode(raw)) as any;
+      message = body?.error?.message ?? JSON.stringify(body?.error ?? body);
+    } catch {}
+    throw new MischiefError(`Speech failed: ${message}`, undefined, undefined, undefined, "download");
+  }
   const generationId = res.headers.get("x-generation-id") ?? undefined;
   let audio: AudioOut;
   const kind = sniffAudio(raw);

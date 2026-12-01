@@ -169,3 +169,16 @@ test("a final's length comes from the narration even when a take is missing; tak
   assert.equal(est!.seconds, film.finalSeconds(timing[0]!.length));
   await assert.rejects(film.makePreviews(f, { takes: 13 }), /--takes must be 1 to 12/);
 });
+
+test("CLI: a failed clip makes the command exit 1, with no next step", async () => {
+  const { spawn } = await import("node:child_process");
+  fake.failNext("/api/v1/videos", 401);
+  const child = spawn(process.execPath, ["--import", "tsx", "src/app/cli.ts", "previews", "e2e", "--shot", "3", "--takes", "1", "--resolution", "720p"], { env: process.env });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (out += d));
+  const code = await new Promise<number | null>((r) => child.on("close", r));
+  assert.equal(code, 1, out);
+  assert.match(out, /1 of 1 previews failed \(see above\)/);
+  assert.doesNotMatch(out, /Watch them in/);
+});

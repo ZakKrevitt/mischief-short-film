@@ -24,6 +24,8 @@ export interface FakeOptions {
   transcribe?: (body: any) => unknown;
   /** Seconds of speech per character of TTS input. */
   speechSecondsPerChar?: number;
+  /** Answer speech with a 200 JSON error carrying this message. */
+  speechError?: string;
 }
 
 export interface Fake {
@@ -133,6 +135,7 @@ export async function startFake(opts: FakeOptions = {}): Promise<Fake> {
       return json(200, { id: "gen-chat", choices: [{ message: { content: "```json\n" + JSON.stringify(answer) + "\n```" } }], usage: { cost: 0.002 } });
     }
     if (req.method === "POST" && path === "/api/v1/audio/speech") {
+      if (opts.speechError) return json(200, { error: { message: opts.speechError } });
       const bytes = speechFor(String(body?.input ?? "").length);
       res.writeHead(200, { "Content-Type": "audio/mpeg", "X-Generation-Id": "gen-tts-1" });
       return res.end(bytes);

@@ -89,7 +89,13 @@ async function main() {
       const shots = shotNumbers(film, shotList());
       console.log(`Previews: ${takes} take(s) of ${shots.length} shot(s) at ${resolution}, about ${money(await estimatePreviews(film, shots, takes, resolution))} before cached ones.`);
       if (values["dry-run"]) return;
-      await makePreviews(film, { shots: shotList(), takes, resolution, retryFailed: values["retry-failed"] });
+      const results = await makePreviews(film, { shots: shotList(), takes, resolution, retryFailed: values["retry-failed"] });
+      const failed = results.filter((r) => r.state === "failed");
+      if (failed.length) {
+        console.log(`${failed.length} of ${results.length} previews failed (see above). Finished ones are kept; run npm run previews -- ${film.name} again to finish the rest.`);
+        process.exitCode = 1;
+        return;
+      }
       console.log(`Watch them in ${film.dir}/storyboard.html, then star one per shot: npm run star -- ${film.name} <shot> <take>`);
       return;
     }

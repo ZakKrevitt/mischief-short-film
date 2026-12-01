@@ -447,6 +447,7 @@ export async function estimateFinals(film: Film): Promise<{ shot: number; second
 export async function makeFinals(film: Film, opts: { retryFailed?: boolean } = {}): Promise<void> {
   if (film.state.heroes.length === 0) throw new Error(`No hero shots. Pick up to 3: npm run hero -- ${film.name} <shot> [shot] [shot]`);
   const client = { baseUrl: process.env.OPENROUTER_BASE_URL, pollIntervalMs: Number(process.env.MISCHIEF_POLL_MS ?? 5000), timeoutMs: 20 * 60_000 };
+  const held: number[] = [];
   for (const est of await estimateFinals(film)) {
     const n = est.shot;
     const { still, key } = await finalKey(film, n, est.seconds);
@@ -459,6 +460,7 @@ export async function makeFinals(film: Film, opts: { retryFailed?: boolean } = {
     let rec: FinalRecord | null = existsSync(recPath) ? JSON.parse(await readFile(recPath, "utf8")) : null;
     if (rec?.state === "failed" && rec.billing === "may_be_billed" && !opts.retryFailed) {
       film.log(`shot ${n} final: an earlier submit may have been billed (${rec.error}). Check https://openrouter.ai/activity, then rerun with --retry-failed.`);
+      held.push(n);
       continue;
     }
     const started = Date.now();
@@ -502,6 +504,7 @@ export async function makeFinals(film: Film, opts: { retryFailed?: boolean } = {
       throw err;
     }
   }
+  if (held.length) throw new Error(`Finals not made for shot ${held.join(", ")}: an earlier submit may have been billed. Check https://openrouter.ai/activity, then run npm run final -- ${film.name} --retry-failed.`);
 }
 
 // Status

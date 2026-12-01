@@ -54,6 +54,15 @@ test("speech returns MP3 and reads the cost from /generation", async () => {
   assert.deepEqual([body.model, body.voice, body.response_format], ["elevenlabs/eleven-v4-turbo", "george", "mp3"]);
 });
 
+test("speech: a 200 with a JSON error is a failure, never cached as audio", async () => {
+  const bad = await startFake({ speechError: "provider speech failed" });
+  try {
+    await assert.rejects(speech({ model: "m", input: "Hi." }, { baseUrl: bad.url, apiKey: "test-key" }), /Speech failed: provider speech failed/);
+  } finally {
+    await bad.close();
+  }
+});
+
 test("transcribe sends base64 input_audio and verbose_json, and keeps word timestamps", async () => {
   const out = await transcribe({ model: "openai/whisper-large-v3", audio: new Uint8Array([1, 2, 3]), format: "mp3" });
   assert.equal(out.value.words.length, 7);
