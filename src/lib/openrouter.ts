@@ -210,14 +210,18 @@ export async function speech(
   });
   const raw = new Uint8Array(await res.arrayBuffer());
   // A 200 with a JSON body is an error, not audio: headerless PCM would otherwise
-  // swallow it and the error bytes would be cached as sound.
-  if ((res.headers.get("content-type") ?? "").includes("json") || raw[0] === 0x7b) {
-    let message = new TextDecoder().decode(raw.subarray(0, 500));
+  // swallow it and the error bytes would be cached as sound. A leading "{" alone is
+  // not enough (PCM starts with that byte about 1 time in 256): it must parse.
+  const jsonType = (res.headers.get("content-type") ?? "").includes("json");
+  if (jsonType || raw[0] === 0x7b) {
+    let body: any;
     try {
-      const body = JSON.parse(new TextDecoder().decode(raw)) as any;
-      message = body?.error?.message ?? JSON.stringify(body?.error ?? body);
+      body = JSON.parse(new TextDecoder().decode(raw));
     } catch {}
-    throw new MischiefError(`Speech failed: ${message}`, undefined, undefined, undefined, "download");
+    if (body !== undefined || jsonType) {
+      const message = body !== undefined ? (body?.error?.message ?? JSON.stringify(body?.error ?? body)) : new TextDecoder().decode(raw.subarray(0, 500));
+      throw new MischiefError(`Speech failed: ${message}`, undefined, undefined, undefined, "download");
+    }
   }
   const generationId = res.headers.get("x-generation-id") ?? undefined;
   let audio: AudioOut;
